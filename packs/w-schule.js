@@ -42,7 +42,7 @@ Spy.pack({
 🤍 Kreide: weiß, Staub, schreiben, Tafel
 🔔 Schulgong: Pause, läuten, Stunde, Ende
 🥪 Pausenbrot: Dose, Butter, Hunger, Hofpause
-🛝 Pausenhof: Klettiergerüst, Aufsicht, Getümmel, draußen
+🛝 Pausenhof: Klettergerüst, Aufsicht, Getümmel, draußen
 🎓 Abitur: Gymnasium, Prüfung, Reife, Abschluss
 🍭 Schultüte: Kegel, Süßigkeiten, Erstklässler, bunt
 🏖️ Sommerferien: sechs Wochen, Urlaub, Sonne, frei
