@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Special+Elite&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=2.0.5">
+  <link rel="stylesheet" href="css/style.css?v=2.0.6">
 </head>
 <body>
 <div class="searchlight" aria-hidden="true"></div>
@@ -24,6 +24,13 @@
       <h1 id="title" class="split">Wer ist der Spion?</h1>
       <button class="link-btn rise" id="btn-news" type="button">Neu in Version 2</button>
     </header>
+
+    <div class="mode rise" role="radiogroup" aria-label="Spielmodus">
+      <button type="button" class="mode-opt" role="radio" data-mode="places"><span aria-hidden="true">📍</span> Orte</button>
+      <button type="button" class="mode-opt" role="radio" data-mode="words"><span aria-hidden="true">💬</span> Begriffe</button>
+      <span class="mode-thumb" aria-hidden="true"></span>
+    </div>
+    <p class="mode-hint muted rise" id="mode-hint"></p>
 
     <div class="field rise">
       <span class="field-label" id="lbl-players">Spieler</span>
@@ -52,9 +59,14 @@
       </div>
     </div>
 
-    <label class="toggle rise">
+    <label class="toggle rise" id="row-roles">
       <input type="checkbox" id="opt-roles">
       <span class="toggle-text"><strong>Rollen verteilen</strong><small>Jeder bekommt zusätzlich eine Rolle am Ort, z. B. Kellnerin im Restaurant.</small></span>
+    </label>
+
+    <label class="toggle rise">
+      <input type="checkbox" id="opt-hints">
+      <span class="toggle-text"><strong>Hinweis für den Spion</strong><small id="hint-desc">Der Spion bekommt einen kleinen Tipp, damit er mitreden kann.</small></span>
     </label>
 
     <label class="toggle rise">
@@ -64,7 +76,7 @@
     <div id="names" class="names" hidden></div>
 
     <div class="packs-head rise">
-      <h2>Orte <span id="pack-summary" class="muted"></span></h2>
+      <h2><span id="packs-title">Orte</span> <span id="pack-summary" class="muted"></span></h2>
       <div class="packs-actions">
         <button type="button" class="link-btn" id="packs-all">Alle</button>
         <button type="button" class="link-btn" id="packs-none">Keine</button>
@@ -151,7 +163,7 @@
       <p class="muted">Die erste Frage stellt</p>
       <div class="slot"><p class="starter-name" id="starter-name">Spieler 2</p></div>
     </div>
-    <p class="rules">Stellt euch reihum Fragen zum Ort. Die Spione versuchen, den Ort zu erraten, ohne aufzufliegen. Wer jemanden verdächtigt, startet eine Abstimmung.</p>
+    <p class="rules" id="rules">Stellt euch reihum Fragen zum Ort. Die Spione versuchen, den Ort zu erraten, ohne aufzufliegen. Wer jemanden verdächtigt, startet eine Abstimmung.</p>
 
     <div class="reveal-card" id="reveal-card">
       <button type="button" class="reveal-face reveal-back fx-press" id="btn-reveal">
@@ -159,7 +171,7 @@
         <span class="reveal-cta">Auflösen</span>
       </button>
       <div class="reveal-face reveal-front" aria-live="polite">
-        <p class="muted">Der Ort war</p>
+        <p class="muted" id="reveal-label">Der Ort war</p>
         <p class="reveal-place" id="reveal-place"></p>
         <p class="reveal-spies" id="reveal-spies"></p>
       </div>
@@ -175,6 +187,8 @@
   <form method="dialog">
     <h2 id="news-title">Version 2 ist da</h2>
     <ul class="news-list">
+      <li><strong>Neu: Modus „Begriffe“</strong> mit <strong><span data-total-words>2500</span> Wörtern</strong> in <span data-total-wpacks>25</span> Paketen. Alle kennen den Begriff, nur der Spion nicht.</li>
+      <li><strong>Neu: Hinweis für den Spion</strong>, optional. Er bekommt einen kleinen Tipp, damit er mitreden kann.</li>
       <li><strong><span data-total-places>2500</span> Orte in <span data-total-packs>25</span> Paketen</strong>, darunter Berlin, Party &amp; Nachtleben, Arbeit, Grusel und Absurdes.</li>
       <li><strong>Bereit-Abfrage:</strong> Vor jedem Spieler steht groß „Spieler 4 – bereit?“, damit niemand aus Versehen weitertippt.</li>
       <li><strong>Keine Wiederholungen:</strong> Jeder Ort kommt erst wieder, wenn alle gewählten Orte einmal dran waren.</li>
@@ -199,8 +213,8 @@
   </form>
 </dialog>
 
-<script src="js/parse.js?v=2.0.5"></script>
-<script src="packs/_list.js?v=2.0.5"></script>
-<script src="js/app.js?v=2.0.5"></script>
+<script src="js/parse.js?v=2.0.6"></script>
+<script src="packs/_list.js?v=2.0.6"></script>
+<script src="js/app.js?v=2.0.6"></script>
 </body>
 </html>

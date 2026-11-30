@@ -4,8 +4,8 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.0.5';
-  const NEWS_VERSION = '2.0.2';   // bump only when the "what's new" dialog should show again
+  const VERSION = '2.0.6';
+  const NEWS_VERSION = '2.0.6';   // bump only when the "what's new" dialog should show again
   const KEY = { settings: 'spy.v2.settings', used: 'spy.v2.used', news: 'spy.v2.news' };
   const LIMITS = { players: [3, 20], minutes: [0, 20] };
   const GATE_LOCK_MS = 1200;   // how long "Ich bin …" stays locked so nobody taps through by accident
@@ -21,9 +21,11 @@
   const packs = [];
   window.Spy = {
     pack(def) {
-      const { places, problems } = window.SpyParse(def.places);
+      // a pack holds either locations (with roles) or words (with hints for the spy)
+      const kind = def.kind === 'words' ? 'words' : 'places';
+      const { places, problems } = window.SpyParse(def.words || def.places);
       problems.forEach((p) => console.warn(`[${def.id}] ${p}`));
-      packs.push({ id: def.id, name: def.name, icon: def.icon || '📍', places });
+      packs.push({ id: def.id, kind, name: def.name, icon: def.icon || '📍', places });
     }
   };
 
@@ -37,10 +39,10 @@
       document.head.appendChild(s);
     }))).then(() => {
       packs.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-      const seen = new Set();   // count duplicates across packs only once
+      const seen = new Set();   // count duplicates across packs of the same kind only once
       packs.forEach((p) => {
         p.places = p.places.filter((pl) => {
-          const k = norm(pl.name);
+          const k = `${p.kind}:${norm(pl.name)}`;
           if (seen.has(k)) { console.warn(`Duplicate location ignored: ${pl.name} (${p.id})`); return false; }
           seen.add(k); return true;
         });
@@ -50,9 +52,19 @@
   const norm = (s) => s.toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
 
   // ---------- Settings ----------
-  const defaults = { players: 4, spies: 1, minutes: 8, roles: true, useNames: false, names: [], packs: null };
+  const defaults = { mode: 'places', players: 4, spies: 1, minutes: 8, roles: true, hints: false, useNames: false, names: [], packs: null };
   const settings = Object.assign({}, defaults, store.get(KEY.settings, {}));
   const save = () => store.set(KEY.settings, settings);
+  const isWords = () => settings.mode === 'words';
+  const T = {   // texts that differ between the two modes
+    places: { thing: 'Ort', things: 'Orte', packErr: 'Wähle mindestens ein Ortspaket.', here: 'Du bist hier:', find: 'Finde den Ort heraus', was: 'Der Ort war',
+      modeHint: 'Alle kennen den Ort, nur der Spion nicht.', hintDesc: 'Der Spion erfährt die Kategorie des Ortes, z. B. „Essen & Trinken“.',
+      rules: 'Stellt euch reihum Fragen zum Ort. Die Spione versuchen, den Ort zu erraten, ohne aufzufliegen. Wer jemanden verdächtigt, startet eine Abstimmung.' },
+    words: { thing: 'Begriff', things: 'Begriffe', packErr: 'Wähle mindestens ein Begriffspaket.', here: 'Dein Begriff:', find: 'Finde den Begriff heraus', was: 'Der Begriff war',
+      modeHint: 'Alle kennen den Begriff, nur der Spion nicht.', hintDesc: 'Der Spion bekommt ein Stichwort zum Begriff, damit er mitreden kann.',
+      rules: 'Sagt reihum ein Wort oder stellt eine Frage zum Begriff, ohne ihn zu verraten. Die Spione bluffen und versuchen, den Begriff zu erraten. Wer jemanden verdächtigt, startet eine Abstimmung.' }
+  };
+  const t = () => T[settings.mode] || T.places;
 
   // ---------- Animation helpers ----------
   const $ = (id) => document.getElementById(id);
@@ -173,11 +185,38 @@
     document.querySelector('[data-step="minutes"][data-dir="-1"]').disabled = settings.minutes <= LIMITS.minutes[0];
     document.querySelector('[data-step="minutes"][data-dir="1"]').disabled = settings.minutes >= LIMITS.minutes[1];
     $('opt-roles').checked = settings.roles;
+    $('opt-hints').checked = settings.hints;
     $('opt-names').checked = settings.useNames;
+    renderMode();
     renderNames();
     renderPacks();
     validate();
   }
+
+  function renderMode(animate) {
+    const box = document.querySelector('.mode');
+    box.dataset.mode = settings.mode;
+    box.querySelectorAll('.mode-opt').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === settings.mode));
+    $('row-roles').hidden = isWords();
+    $('packs-title').textContent = t().things;
+    $('hint-desc').textContent = t().hintDesc;
+    const hint = $('mode-hint');
+    hint.textContent = t().modeHint;
+    if (animate) replay(hint, 'swap');
+  }
+  document.querySelectorAll('.mode-opt').forEach((b) => b.addEventListener('click', () => {
+    if (settings.mode === b.dataset.mode) return;
+    settings.mode = b.dataset.mode;
+    save();
+    renderMode(true);
+    const box = $('packs');
+    box.textContent = '';   // rebuild chips for the other kind
+    shownTotal = 0;
+    renderPacks();
+    validate();
+    replayPackEntrance();
+    if (navigator.vibrate) navigator.vibrate(10);
+  }));
 
   function renderNames() {
     const box = $('names');
@@ -199,9 +238,19 @@
     }
   }
 
+  const modePacks = () => packs.filter((p) => p.kind === settings.mode);
+  // selection is stored for both kinds together; this returns the selected packs of the current mode
   function selectedIds() {
-    if (!Array.isArray(settings.packs)) return packs.map((p) => p.id);
-    return settings.packs.filter((id) => packs.some((p) => p.id === id));
+    const mine = modePacks();
+    if (!Array.isArray(settings.packs)) return mine.map((p) => p.id);
+    return settings.packs.filter((id) => mine.some((p) => p.id === id));
+  }
+  function setSelected(idsOfMode) {
+    const others = Array.isArray(settings.packs)
+      ? settings.packs.filter((id) => !modePacks().some((p) => p.id === id))
+      : packs.filter((p) => p.kind !== settings.mode).map((p) => p.id);
+    const set = new Set([...others, ...idsOfMode]);
+    settings.packs = packs.map((p) => p.id).filter((id) => set.has(id));
   }
 
   let shownTotal = 0;
@@ -222,7 +271,7 @@
     const box = $('packs');
     const sel = new Set(selectedIds());
     if (!box.children.length) {
-      packs.forEach((p, i) => {
+      modePacks().forEach((p, i) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'pack';
@@ -235,7 +284,7 @@
         b.addEventListener('click', () => {
           const now = new Set(selectedIds());
           now.has(p.id) ? now.delete(p.id) : now.add(p.id);
-          settings.packs = packs.map((x) => x.id).filter((id) => now.has(id));
+          setSelected([...now]);
           save(); renderPacks(p.id); validate();
         });
         b.addEventListener('animationend', () => b.classList.remove('pop'));
@@ -246,14 +295,14 @@
       b.setAttribute('aria-pressed', sel.has(b.dataset.id));
       if (b.dataset.id === poppedId) replay(b, 'pop');
     });
-    const total = packs.reduce((n, p) => n + p.places.length, 0);
-    const chosen = packs.filter((p) => sel.has(p.id)).reduce((n, p) => n + p.places.length, 0);
+    const total = modePacks().reduce((n, p) => n + p.places.length, 0);
+    const chosen = modePacks().filter((p) => sel.has(p.id)).reduce((n, p) => n + p.places.length, 0);
     countUp($('pack-summary'), shownTotal, chosen, ` von ${total}`);
     shownTotal = chosen;
   }
 
   function validate() {
-    const err = selectedIds().length ? '' : 'Wähle mindestens ein Ortspaket.';
+    const err = selectedIds().length ? '' : t().packErr;
     $('setup-error').textContent = err;
     $('btn-start').disabled = !!err;
     return !err;
@@ -265,18 +314,19 @@
     save(); renderSetup(b.dataset.step, dir);
   }));
   $('opt-roles').addEventListener('change', (e) => { settings.roles = e.target.checked; save(); });
+  $('opt-hints').addEventListener('change', (e) => { settings.hints = e.target.checked; save(); });
   $('opt-names').addEventListener('change', (e) => { settings.useNames = e.target.checked; save(); renderNames(); });
   $('packs-all').addEventListener('click', () => {
-    settings.packs = packs.map((p) => p.id); save(); renderPacks(); validate();
+    setSelected(modePacks().map((p) => p.id)); save(); renderPacks(); validate();
     document.querySelectorAll('.pack').forEach((b, i) => setTimeout(() => replay(b, 'pop'), i * 18));
   });
-  $('packs-none').addEventListener('click', () => { settings.packs = []; save(); renderPacks(); validate(); });
+  $('packs-none').addEventListener('click', () => { setSelected([]); save(); renderPacks(); validate(); });
 
   // ---------- Draw a location without repeats ----------
   function drawPlace() {
     const sel = new Set(selectedIds());
     const pool = [];
-    packs.forEach((p) => { if (sel.has(p.id)) p.places.forEach((pl) => pool.push({ ...pl, key: `${p.id}:${norm(pl.name)}` })); });
+    modePacks().forEach((p) => { if (sel.has(p.id)) p.places.forEach((pl) => pool.push({ ...pl, pack: p.name, key: `${p.id}:${norm(pl.name)}` })); });
     const used = new Set(store.get(KEY.used, []));
     let available = pool.filter((pl) => !used.has(pl.key));
     if (!available.length) {          // every selected location was used → start over
@@ -298,12 +348,17 @@
     const place = drawPlace();
     const order = shuffle([...Array(settings.players).keys()]);
     const spies = new Set(order.slice(0, settings.spies));
-    const roles = shuffle([...place.roles]);
+    const words = isWords();
+    const roles = words ? [] : shuffle([...place.roles]);
     let r = 0;
+    // spy hint: in word mode one of the word's hints, in location mode the pack's category
+    const hint = !settings.hints ? '' : (words
+      ? (place.roles.length ? place.roles[Math.floor(Math.random() * place.roles.length)] : place.pack)
+      : place.pack);
     const cards = [...Array(settings.players).keys()].map((i) => spies.has(i)
-      ? { spy: true }
-      : { spy: false, role: settings.roles && roles.length ? roles[r++ % roles.length] : '' });
-    round = { place, spies, cards, current: 0, starter: Math.floor(Math.random() * settings.players) };
+      ? { spy: true, hint }
+      : { spy: false, role: !words && settings.roles && roles.length ? roles[r++ % roles.length] : '' });
+    round = { place, spies, cards, words, hint, current: 0, starter: Math.floor(Math.random() * settings.players) };
     showGate();
   }
 
@@ -357,12 +412,20 @@
     const card = round.cards[round.current];
     dossier.classList.toggle('is-spy', card.spy);
     $('card-emoji').textContent = card.spy ? '🕵🏽' : (round.place.emoji || '📍');
+    const tx = T[round.words ? 'words' : 'places'];
     $('card-label').textContent = card.spy
-      ? (settings.spies > 1 ? `Ihr seid ${settings.spies} Spione. Finde den Ort heraus.` : 'Finde den Ort heraus, ohne aufzufliegen.')
-      : 'Du bist hier:';
+      ? (settings.spies > 1 ? `Ihr seid ${settings.spies} Spione. ${tx.find}.` : `${tx.find}, ohne aufzufliegen.`)
+      : tx.here;
     if (card.spy) $('card-place').textContent = '';
     else splitText($('card-place'), round.place.name);
-    $('card-role').textContent = card.spy ? '' : (card.role ? `Deine Rolle: ${card.role}` : '');
+    const roleEl = $('card-role');
+    roleEl.textContent = '';
+    if (card.spy && card.hint) {
+      const h = document.createElement('span');
+      h.className = 'dossier-hint';
+      h.textContent = `Hinweis: ${card.hint}`;
+      roleEl.appendChild(h);
+    } else if (!card.spy && card.role) roleEl.textContent = `Deine Rolle: ${card.role}`;
   }
 
   function clearCard() {
@@ -439,6 +502,8 @@
     $('reveal-card').classList.remove('is-flipped');
     $('btn-reveal').disabled = false;
     $('reveal-place').textContent = `${round.place.emoji} ${round.place.name}`;
+    $('reveal-label').textContent = T[round.words ? 'words' : 'places'].was;
+    $('rules').textContent = T[round.words ? 'words' : 'places'].rules;
     const spyNames = [...round.spies].sort((a, b) => a - b).map(playerName);
     $('reveal-spies').textContent = `${spyNames.length > 1 ? 'Spione' : 'Spion'}: ${spyNames.join(', ')}`;
     const hasClock = settings.minutes > 0;
@@ -574,7 +639,7 @@
   function renderLocalInfo() {
     const used = store.get(KEY.used, []).length;
     $('local-data-info').textContent = used
-      ? `${used.toLocaleString('de-DE')} ${used === 1 ? 'Ort' : 'Orte'} schon gespielt. Gespielte Orte und Einstellungen liegen nur auf diesem Gerät.`
+      ? `${used.toLocaleString('de-DE')} ${used === 1 ? 'Ort oder Begriff' : 'Orte und Begriffe'} schon gespielt. Das liegt nur auf diesem Gerät.`
       : 'Gespielte Orte und Einstellungen werden nur auf diesem Gerät gespeichert.';
   }
   $('btn-reset').addEventListener('click', async () => {
@@ -604,9 +669,13 @@
   stagger('#screen-setup .rise');
   stagger('.news-list li');
   loadPacks().then(() => {
-    const total = packs.reduce((n, p) => n + p.places.length, 0);
-    document.querySelectorAll('[data-total-places]').forEach((el) => { el.textContent = total.toLocaleString('de-DE'); });
-    document.querySelectorAll('[data-total-packs]').forEach((el) => { el.textContent = packs.length; });
+    const count = (kind) => packs.filter((p) => p.kind === kind);
+    const sum = (list) => list.reduce((n, p) => n + p.places.length, 0).toLocaleString('de-DE');
+    const fill = (attr, v) => document.querySelectorAll(`[${attr}]`).forEach((el) => { el.textContent = v; });
+    fill('data-total-places', sum(count('places')));
+    fill('data-total-packs', count('places').length);
+    fill('data-total-words', sum(count('words')));
+    fill('data-total-wpacks', count('words').length);
     renderSetup();
     replayPackEntrance();
     renderLocalInfo();
